@@ -33,13 +33,19 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Python packages
-        # in a venv (Debian's own Python takes no pip installs), first on the PATH, so it is also the python3 Mesa's build finds:
-        # meson and mako for that build, and setuptools for the distutils its mako check imports
+      - name: Python 3.12 and packages
+        # Python 3.12, not Debian's 3.11: on 3.11 PySide6 can crash as Python shuts down (bool_dealloc in its last garbage collection),
+        # which 3.12's permanent True and False rule out. uv's Python is built for old glibc, so the AppImage still needs only 2.36.
+        # It is first on the PATH, so it is also the python3 Mesa's build finds: meson and mako for that build, and setuptools for the
+        # distutils its mako check imports.
         run: |
-          python3 -m venv /opt/venv
+          python3 -m venv /opt/bootstrap
+          /opt/bootstrap/bin/pip install uv
+          /opt/bootstrap/bin/uv venv --python 3.12 /opt/venv
+          /opt/bootstrap/bin/uv pip install --python /opt/venv/bin/python \
+            PySide6-Essentials pyctr pycryptodome cryptography pyinstaller meson mako setuptools packaging
           echo /opt/venv/bin >> "$GITHUB_PATH"
-          /opt/venv/bin/pip install PySide6-Essentials pyctr pycryptodome cryptography pyinstaller meson mako setuptools packaging
+          /opt/venv/bin/python --version
 
       - name: Cache CafeGLSL and makerom
         uses: actions/cache@v4
