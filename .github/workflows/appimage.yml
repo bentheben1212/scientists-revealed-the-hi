@@ -99,3 +99,48 @@ jobs:
           path: builder/dist/*.AppImage
           if-no-files-found: error
           compression-level: 0
+
+  # The AppImage on desktops it didn't come from: each a bare system with an X server and only what every desktop has (OpenGL, fonts,
+  # D-Bus, GLib), so a library the AppImage needs and doesn't carry shows here. The window goes through Qt's X11 plugin, as on a desktop
+  # (under Wayland too, through XWayland), not the offscreen one the build's own checks use.
+  desktop:
+    needs: appimage
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'ubuntu:22.04', 'debian:12', 'fedora:41']
+    container: ${{ matrix.image }}
+    steps:
+      - name: An X server and a desktop's basics
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb libgl1 libegl1 fontconfig fonts-dejavu-core \
+              libdbus-1-3 libglib2.0-bin
+          else
+            dnf install -y xorg-x11-server-Xvfb mesa-libGL mesa-libEGL fontconfig dejavu-sans-fonts dbus-libs glib2 findutils
+          fi
+          ldd --version | head -1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: 3Dii-U-Builder-AppImage
+
+      - name: Open the window on X11
+        run: |
+          chmod +x ./*.AppImage
+          ./*.AppImage --appimage-extract >/dev/null
+          Xvfb :99 -screen 0 1600x1000x24 &
+          sleep 3
+          set +e
+          DISPLAY=:99 QT_DEBUG_PLUGINS=1 timeout 25 ./squashfs-root/AppRun >run.log 2>&1
+          code=$?
+          set -e
+          tail -60 run.log
+          if [ "$code" != 124 ]; then
+            echo "== the window exited with $code. The X11 plugin's libraries:"
+            ldd squashfs-root/usr/lib/3dii-u-builder/_internal/PySide6/Qt/plugins/platforms/libqxcb.so | grep -i 'not found' || echo '(all found)'
+            exit 1
+          fi
+          echo "window up on $(. /etc/os-release; echo "$PRETTY_NAME")"
