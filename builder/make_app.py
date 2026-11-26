@@ -121,6 +121,24 @@ def bundle_logs(src, dst):
     return recipes, left
 
 
+# Linux: libraries the app takes from the system, never its own copies. The desktop's graphics driver (Mesa), which Qt Quick loads into
+# the app, needs the system's own C++ runtime: given the older copy PyInstaller took from the build machine, the driver failed to load and
+# the window aborted with "Could not initialize GLX" (Ubuntu 24.04, Fedora 41); on Ubuntu 22.04 that copy wanted a newer glibc than the
+# system's. Every desktop has these, and a newer one runs what an older one was built for. (CafeGLSL and the shader generator link theirs in.)
+SYSTEM_LIBS = ('libstdc++.so', 'libgcc_s.so')
+
+
+def system_libs_out(app):
+    """removes SYSTEM_LIBS from the app; returns their names"""
+    gone = []
+    for r, _, fs in os.walk(os.path.join(app, '_internal')):
+        for f in fs:
+            if f.startswith(SYSTEM_LIBS):
+                os.remove(os.path.join(r, f))
+                gone.append(f)
+    return gone
+
+
 def wsl_link(path):
     """a link WSL left (third_party/3dsrecomp/games/*/profile.txt): Windows can't open one, and on Linux it leads nowhere"""
     if WIN:
@@ -256,6 +274,8 @@ def main():
     PyInstaller.__main__.run(args)
     shutil.rmtree(WORK, ignore_errors=True)
     freed = prune(os.path.join(OUT, NAME, '_internal', 'PySide6'))
+    if not WIN:
+        print('taken from the system instead:', ', '.join(system_libs_out(os.path.join(OUT, NAME))) or 'none were bundled')
     engine = bundle_engine(os.path.join(OUT, NAME, 'engine'), learned)
     print(f'{NAME}: {os.path.join(OUT, NAME, NAME + EXE)} ({freed >> 20} MB of unused Qt left out, engine {engine >> 20} MB)')
     app = os.path.join(OUT, NAME)

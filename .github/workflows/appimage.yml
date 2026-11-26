@@ -111,6 +111,8 @@ jobs:
       matrix:
         image: ['ubuntu:24.04', 'ubuntu:22.04', 'debian:12', 'fedora:41']
     container: ${{ matrix.image }}
+    # Ubuntu 22.04's glibc (2.35) is older than devkitPPC's 2.36: there to see how far the app gets, not one it must run on
+    continue-on-error: ${{ matrix.image == 'ubuntu:22.04' }}
     steps:
       - name: An X server and a desktop's basics
         run: |
@@ -140,7 +142,11 @@ jobs:
           tail -60 run.log
           if [ "$code" != 124 ]; then
             echo "== the window exited with $code. The X11 plugin's libraries:"
-            ldd squashfs-root/usr/lib/3dii-u-builder/_internal/PySide6/Qt/plugins/platforms/libqxcb.so | grep -i 'not found' || echo '(all found)'
+            app=squashfs-root/usr/lib/3dii-u-builder/_internal
+            LD_LIBRARY_PATH="$app:$app/PySide6/Qt/lib" ldd "$app/PySide6/Qt/plugins/platforms/libqxcb.so" | grep -i 'not found' || echo '(all found)'
             exit 1
           fi
           echo "window up on $(. /etc/os-release; echo "$PRETTY_NAME")"
+          if ls squashfs-root/usr/lib/3dii-u-builder/_internal | grep -E '^lib(stdc\+\+|gcc_s)\.so'; then
+            echo "the AppImage carries the C++ runtime, which the desktop's own must be (make_app.py: SYSTEM_LIBS)"; exit 1
+          fi

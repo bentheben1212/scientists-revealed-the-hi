@@ -202,6 +202,9 @@ def one_version():
 
 MISSING = ('Some of its files are missing.\n\nUnzip the whole zip again, into a short folder such as C:\\Games: Windows can\'t unzip into deep '
            'folders and skips files there. If it happens again, check whether your antivirus removed any of them.')
+if os.name != 'nt':  # the AppImage is one file: a part that won't load is a damaged download, or a system older than it supports
+    MISSING = ('Part of it won\'t load.\n\nIt needs Linux with glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 and later): '
+               '"ldd --version" says which you have. If yours is newer, download the AppImage again.')
 MIXED = ('This folder holds parts of two versions of the app.\n\nDelete the folder, then unzip the whole new zip into an empty one: don\'t unzip '
          'a new version over an old one. Your games and settings are kept elsewhere and stay.')
 DAMAGED = ('The downloaded update is damaged, so it was set aside.\n\nStart 3Dii U Builder again: the version you had opens, and can download '
