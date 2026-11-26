@@ -138,7 +138,7 @@ def main():
     ap.add_argument('--pack', action='store_true', help='maintainers: write the dependencies zip from this PC')
     a = ap.parse_args()
     if os.name != 'nt':
-        sys.exit('The build runs on Windows only for now.')
+        sys.exit('This script sets up Windows. On Linux, run tools/linux/build_deps.sh (CONTRIBUTING.md).')
     if sys.version_info < (3, 10):
         sys.exit('Python 3.10 or newer is needed: https://www.python.org/')
     if a.pack:

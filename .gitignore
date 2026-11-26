@@ -4,6 +4,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.github/
 !/README.md
 !/ARCHITECTURE.md
 !/CONTRIBUTING.md
@@ -42,10 +43,12 @@ movable.sed
 *.tmd
 *.h3
 
-# The builder's standalone app and PyInstaller's work folder are build outputs; makerom.exe comes from Project_CTR's releases.
+# The builder's standalone app and PyInstaller's work folder are build outputs; makerom comes from Project_CTR (on Linux,
+# tools/linux/build_deps.sh builds it).
 /builder/dist/
 /builder/build_app/
 /builder/bin/*.exe
+/builder/bin/makerom
 
 # These hold this PC's console address and paths until they take them as arguments.
 /tools/console_*
@@ -58,7 +61,8 @@ movable.sed
 /phase0/title*/code/*.rpx
 /phase0/title*/meta/*.tga
 
-# Only the recompiler is tracked. The CafeGLSL compilers are downloads, or built by tools/win/build_cafeglsl.ps1.
+# Only the recompiler is tracked. The CafeGLSL compilers are downloads, or built by tools/win/build_cafeglsl.ps1 or
+# tools/linux/build_deps.sh.
 /third_party/*
 !/third_party/3dsrecomp/
 

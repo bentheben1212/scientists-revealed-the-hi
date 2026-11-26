@@ -78,6 +78,20 @@ licences after unpacking. This is where each one comes from:
 To update any of them, run `python tools/setup.py --pack` on a PC that has them all. Put the hash it prints into the
 script, and upload the zip as a new release.
 
+### On Linux
+
+The build and the builder also run on Linux (x86-64). `tools/linux/build_deps.sh` sets a PC up, and its header lists the
+system packages it needs. Then `pip install PySide6-Essentials pyctr pycryptodome cryptography`. The script gets:
+
+- **CafeGLSL v0.2.0**: built from upstream's tag, as upstream builds it for Linux (the Windows build matches this one).
+- **makerom v0.19.0**: built from Project_CTR's tag.
+- **CafeGLSL's Wii U library and the AAC decoder**: taken from the same deps zip, checked by its hash.
+- **devkitPPC and wut**: taken from `$DEVKITPRO` (`/opt/devkitpro`), or else copied out of devkitPro's Docker image.
+
+`build3ds.py` then works as on Windows. It uses the system's `clang++` or `g++` (`$CXX`) for the shader generator, and
+`nice` in place of below-normal priority. The PC trial still needs Windows: the code it finds at run time goes into DLLs.
+`python tools/selftest.py` runs there too, apart from the few checks of Windows behaviour.
+
 ## Building a game
 
 You need a dump of a game you own, and your Wii U's `otp.bin`. The easiest route is the builder's pipeline, which
@@ -110,7 +124,10 @@ To build the standalone app, which bundles Python, Qt, devkitPPC and the shader 
 
     python builder/make_app.py
 
-It writes `builder/dist/3Dii U Builder/`, and a zip of it for testers. A build that will be published takes
+It writes `builder/dist/3Dii U Builder/`, and a zip of it for testers. On Linux it packs that folder as one AppImage
+instead (`builder/appimage.py`, which needs [appimagetool](https://github.com/AppImage/appimagetool)). It also takes
+`--learned <folder>`: a published app's `engine/games`, which `tools/linux/fetch_learned.py` downloads, for a PC without
+`games/`. `.github/workflows/appimage.yml` does all of this on GitHub and keeps the AppImage as the run's artifact. A build that will be published takes
 `--release <tag>`, the tag of its GitHub release (`builder-1.0-beta-2026-11-13`): the app carries it, and that is how an
 app already out there knows a newer release and takes it (`builder/updater.py`, which lists what a release must keep).
 

@@ -76,6 +76,19 @@ def chosen_build():
         return ''
 
 
+def own_libraries_kept_to_itself():
+    """On Linux the frozen app's loader points LD_LIBRARY_PATH at the app's own libraries (Qt's, Python's), and every program the build
+    starts would inherit it: devkitPPC and the shader compiler would load those in place of the system's. They get the system's search path
+    back; the app's own processes (--pipeline) set theirs again as they start."""
+    if not FROZEN or os.name == 'nt':
+        return
+    orig = os.environ.pop('LD_LIBRARY_PATH_ORIG', None)
+    if orig:
+        os.environ['LD_LIBRARY_PATH'] = orig
+    else:
+        os.environ.pop('LD_LIBRARY_PATH', None)
+
+
 def use_engine(root):
     """With its own engine the app brings its toolchain too, and builds in a folder of the user's: its own folder may be read-only."""
     if root and os.path.basename(root) == 'engine':
@@ -86,7 +99,7 @@ def use_engine(root):
             fresh_cache(root, build)
         root = short_path(root, work)
         os.environ.setdefault('THREEDII_DEVKITPRO', os.path.join(root, 'devkitpro').replace('\\', '/'))
-        os.environ.setdefault('THREEDII_SHADERGEN', os.path.join(root, 'bin', 'shadergen.exe'))
+        os.environ.setdefault('THREEDII_SHADERGEN', os.path.join(root, 'bin', 'shadergen.exe' if os.name == 'nt' else 'shadergen'))
     os.environ.setdefault('THREEDII_ROOT', root)  # pipeline.py reads these, and the build's own processes inherit them
 
 
@@ -96,8 +109,9 @@ PYTHON_FLAGS = ('-B', '-E', '-I', '-O', '-OO', '-P', '-S', '-s', '-u')  # python
 def hand_over():
     """An app with a downloaded update opens that version's window instead (updater.py), so the folder the person unzipped is never changed.
     Holding Shift while it starts opens this one. Done before use_engine(), which would otherwise start the work folder's compiled cache
-    over for this engine at every start, and the newer version's again after it."""
-    if not FROZEN:
+    over for this engine at every start, and the newer version's again after it. Windows only: the Linux AppImage is replaced whole
+    (gui.SELF_UPDATE)."""
+    if not FROZEN or os.name != 'nt':
         return
     try:
         import ctypes
@@ -116,6 +130,7 @@ def hand_over():
 
 hand_over()
 use_engine(find_root())
+own_libraries_kept_to_itself()
 
 
 def quiet_children():
@@ -202,8 +217,18 @@ def cannot_start(why=MISSING):
             why = DAMAGED
     except Exception:  # the damage may include updater.py itself
         pass
-    import ctypes
-    ctypes.windll.user32.MessageBoxW(None, why, '3Dii U Builder can\'t start', 0x10)
+    title = '3Dii U Builder can\'t start'
+    if os.name == 'nt':
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, why, title, 0x10)
+    else:  # no Win32 box: the desktop's own dialog tool if it has one, and the terminal in any case
+        print(f'{title}\n\n{why}', file=sys.stderr)
+        import shutil
+        import subprocess
+        for argv in (['zenity', '--error', '--title', title, '--text', why], ['kdialog', '--title', title, '--error', why]):
+            if shutil.which(argv[0]):
+                subprocess.run(argv)
+                break
     sys.exit(1)
 
 

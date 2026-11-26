@@ -1,12 +1,15 @@
 """Builds the standalone 3Dii U Builder with PyInstaller: builder/dist/3Dii U Builder/3Dii U Builder.exe, which runs anywhere, with no Python
-and no toolchain installed.
+and no toolchain installed. On Linux the same folder, then packed as one AppImage (appimage.py): builder/dist/3Dii_U_Builder-<version>-x86_64.AppImage.
 
 The app is one program (app.py): the window, the build (--pipeline), and python.exe's part for the repository's tool scripts the build runs.
 Its engine/ folder holds what a build needs, in the repository's own layout: the recompiler, runtime and port sources, the build scripts,
 devkitPro, the shader compilers, and what the games' runs learned: where their code starts and the render states they met, with the vertex
 programs they ran named by fingerprints (shaderlogs.py), as those are the games' own code. None of the games' code or data goes in.
 The 3DS system archives aren't in it: they are each user's own files, imported from their emulator into the work folder.
-Run: python builder/make_app.py [--release <tag>] (needs the toolchain installed here, as the shader generator is built for the app).
+Run: python builder/make_app.py [--release <tag>] [--learned <folder>] (needs the toolchain installed here, as the shader generator is built
+for the app). On Linux, tools/linux/build_deps.sh gets the toolchain and the dependencies, and .github/workflows/appimage.yml runs it all.
+--learned: what earlier runs learned (a games folder in the app's own layout: a published app's engine/games), for a PC without the games/
+folder this repository leaves out.
 --release: this build's tag, like builder-1.0-beta-2026-11-13. The app carries it and its zip is named after it, which is how an app out
 there knows a newer build from its own, whichever release the zip is put under, and hands over to one it downloaded (updater.py); a build
 without it never updates itself."""
@@ -24,11 +27,17 @@ import shaderlogs  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, 'dist')
-DEVKITPRO = 'C:/devkitPro/opt/devkitpro'
+WIN = os.name == 'nt'
+EXE = '.exe' if WIN else ''
+DEVKITPRO = 'C:/devkitPro/opt/devkitpro' if WIN else os.environ.get('DEVKITPRO') or '/opt/devkitpro'
+# devkitPro's parts the builds use (devkitPPC's compilers, wut, and wut-tools' elf2rpl in tools/): on Linux the install is often devkitPro's
+# Docker image, which holds every console's toolchain and libraries besides
+DEVKITPRO_PARTS = None if WIN else ('devkitPPC', 'wut', 'tools')
 ENGINE_DIRS = ('tools', 'phase0/tools', 'phase0/title_code', 'port','third_party/3dsrecomp/runtime', 'third_party/3dsrecomp/tools', 'third_party/3dsrecomp/games',
-               'third_party/cafeglsl_ppc/cafeglsl-1.0.0-rc1-wiiu-ppc', 'toolchain/aac_ppc')
-ENGINE_FILES = ('third_party/cafeglsl/glslcompiler.exe', 'third_party/cafeglsl/libwinpthread-1.dll', 'third_party/cafeglsl/zlib1.dll',
-                'third_party/3dsrecomp/LICENSE')
+               'third_party/cafeglsl_ppc/cafeglsl-1.0.0-rc1-wiiu-ppc', 'toolchain/aac_ppc') + (() if WIN else ('third_party/cafeglsl',))
+# on Linux third_party/cafeglsl is the compiler and the libraries it loads from lib/ beside it (tools/linux/build_deps.sh)
+ENGINE_FILES = (('third_party/cafeglsl/glslcompiler.exe', 'third_party/cafeglsl/libwinpthread-1.dll', 'third_party/cafeglsl/zlib1.dll') if WIN else ()) + (
+    'third_party/3dsrecomp/LICENSE',)
 WORK = os.path.join(HERE, 'build_app')  # PyInstaller's own work folder, gone afterwards
 NAME = '3Dii U Builder'
 # what the build's scripts import that the window's code doesn't (they're run from the repository by path, so PyInstaller can't see them)
@@ -47,22 +56,24 @@ DROP_QT = ('Qt6WebEngine', 'Qt6Pdf', 'Qt6Quick3D', 'Qt63D', 'Qt6Charts', 'Qt6Dat
 
 
 def prune(qt):
-    """what the window never loads, out of the app's PySide6 folder"""
+    """what the window never loads, out of the app's PySide6 folder (Windows keeps Qt's files in it; Linux in its Qt/ and Qt/lib/)"""
     freed = 0
-    for d in os.listdir(os.path.join(qt, 'qml')):
+    qml = next((p for p in (os.path.join(qt, 'qml'), os.path.join(qt, 'Qt', 'qml')) if os.path.isdir(p)), None)
+    for d in os.listdir(qml) if qml else ():
         if d not in KEEP_QML:
-            p = os.path.join(qt, 'qml', d)
+            p = os.path.join(qml, d)
             freed += sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(p) for f in fs)
             shutil.rmtree(p)
-    for name in os.listdir(qt):
-        p = os.path.join(qt, name)
-        if os.path.isfile(p) and name.startswith(DROP_QT):
-            freed += os.path.getsize(p)
-            os.remove(p)
+    for folder in (qt, os.path.join(qt, 'Qt', 'lib')):
+        for name in os.listdir(folder) if os.path.isdir(folder) else ():
+            p = os.path.join(folder, name)
+            if os.path.isfile(p) and name.removeprefix('lib').startswith(DROP_QT):
+                freed += os.path.getsize(p)
+                os.remove(p)
     # ui/Main.qml uses the Basic style alone, and FluentWinUI3's images have the app's deepest paths, past what Extract All unzips in deep folders
     for d in ('translations', 'resources', *(os.path.join('qml', 'QtQuick', 'Controls', s) for s in
                                              ('FluentWinUI3', 'Fusion', 'Imagine', 'Material', 'Native', 'Universal', 'Windows', 'designer'))):
-        p = os.path.join(qt, d)
+        p = os.path.join(qt, d) if os.path.isdir(os.path.join(qt, d)) else os.path.join(qt, 'Qt', d)
         if os.path.isdir(p):
             freed += sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(p) for f in fs)
             shutil.rmtree(p)
@@ -110,20 +121,32 @@ def bundle_logs(src, dst):
     return recipes, left
 
 
-def bundle_engine(engine):
-    """the build engine, in the repository's layout, so the app builds wherever it is"""
-    def skip(folder, names):  # caches, links WSL left that Windows can't open (third_party/3dsrecomp/games/*/profile.txt), and the tools
+def wsl_link(path):
+    """a link WSL left (third_party/3dsrecomp/games/*/profile.txt): Windows can't open one, and on Linux it leads nowhere"""
+    if WIN:
+        return os.lstat(path).st_file_attributes & 0x400
+    return os.path.islink(path) and not os.path.exists(path)
+
+
+def bundle_engine(engine, learned=None):
+    """the build engine, in the repository's layout, so the app builds wherever it is. learned: a games folder in the app's layout to take
+    as it is, in place of making one from this repository's games/"""
+    def skip(folder, names):  # caches, links WSL left, and the tools
         # for testing on this PC's own console (its address, this PC's paths), which no build runs
         console = os.path.normcase(folder) == os.path.normcase(os.path.join(ROOT, 'tools'))
         return [n for n in names if n == '__pycache__' or n.endswith('.pyc') or (console and n.startswith('console_'))
-                or os.lstat(os.path.join(folder, n)).st_file_attributes & 0x400]
+                or wsl_link(os.path.join(folder, n))]
     for d in ENGINE_DIRS:
         shutil.copytree(os.path.join(ROOT, d), os.path.join(engine, d), ignore=skip)
     for f in ENGINE_FILES:
         os.makedirs(os.path.dirname(os.path.join(engine, f)), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, f), os.path.join(engine, f))
     recipes = left = 0
-    for g in sorted(os.listdir(os.path.join(ROOT, 'games'))):  # what runs learned: where code starts, the render states they met
+    if learned:  # already as the app ships it (bundle_logs): nothing of a game's own code in it
+        shutil.copytree(learned, os.path.join(engine, 'games'), dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+    elif not os.path.isdir(os.path.join(ROOT, 'games')):
+        print('no games/ here and no --learned: the app builds every game as one nobody has built before')
+    for g in [] if learned else sorted(os.listdir(os.path.join(ROOT, 'games')) if os.path.isdir(os.path.join(ROOT, 'games')) else []):
         src, dst = os.path.join(ROOT, 'games', g), os.path.join(engine, 'games', g)
         if os.path.isfile(os.path.join(src, 'functions.txt')):
             os.makedirs(dst, exist_ok=True)
@@ -135,9 +158,11 @@ def bundle_engine(engine):
     # libstdc++'s policy-based data structures: nothing here uses them, and theirs are the deepest paths, past what Windows can copy in a deep folder.
     # binutils' bfd-plugins: nm and ld load each file there as a DLL, and its libdep.a (a static library) made Windows stop a build with a
     # "bad image" box on a tester's PC (issue 1); the builds use no plugin
-    shutil.copytree(DEVKITPRO, os.path.join(engine, 'devkitpro'), ignore=shutil.ignore_patterns('pb_ds', 'bfd-plugins'))
+    for part in DEVKITPRO_PARTS or ('',):
+        shutil.copytree(os.path.join(DEVKITPRO, part), os.path.join(engine, 'devkitpro', part), symlinks=not WIN,
+                        ignore=shutil.ignore_patterns('pb_ds', 'bfd-plugins'))
     os.makedirs(os.path.join(engine, 'bin'))
-    shutil.copy2(shadergen(), os.path.join(engine, 'bin', 'shadergen.exe'))
+    shutil.copy2(shadergen(), os.path.join(engine, 'bin', 'shadergen' + EXE))
     with open(os.path.join(engine, 'stamp.txt'), 'w') as f:  # which engine this is: app.py starts the compiled cache over for another one
         f.write(str(time.time_ns()))
     return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(engine) for f in fs)
@@ -180,6 +205,11 @@ def unconfirmed(compat, games):
     return sorted(g['slug'] for k, g in compat.items() if not k.startswith('_') and g['status'] == 'Complete' and not listed(g['slug']))
 
 
+def option(argv, name):
+    """the value after --name, or None"""
+    return (argv[argv.index(name) + 1:] + [None])[0] if name in argv else None
+
+
 def release_tag(argv, version):
     """the tag after --release, or '' without one; an exit if it isn't one of this version's"""
     if '--release' not in argv:
@@ -195,22 +225,29 @@ def main():
     import PyInstaller.__main__
     import gui
     release = release_tag(sys.argv, gui.VERSION)
+    learned = option(sys.argv, '--learned')
+    if learned and not os.path.isdir(learned):
+        sys.exit(f'--learned takes a games folder in the app\'s layout (a published app\'s engine/games): {learned} isn\'t a folder')
     with open(os.path.join(HERE, 'compat.json'), encoding='utf-8') as f:
-        loose = unconfirmed(json.load(f), os.path.join(ROOT, 'games'))
+        loose = unconfirmed(json.load(f), learned or os.path.join(ROOT, 'games'))
     if loose:
         sys.exit('Complete in compat.json, but with no confirmed shader list (shaderlogs.py --confirm): ' + ', '.join(loose))
     os.makedirs(WORK, exist_ok=True)
-    ico = os.path.join(WORK, 'icon.ico')
-    make_icon(ico)
-    details = os.path.join(WORK, 'version.txt')
-    version_resource(details, gui.VERSION)
+    if WIN:  # the exe's icon and Details tab; a Linux program has neither (the AppImage's .desktop file and icon say it: appimage.py)
+        ico = os.path.join(WORK, 'icon.ico')
+        make_icon(ico)
+        details = os.path.join(WORK, 'version.txt')
+        version_resource(details, gui.VERSION)
+        windows = ['--icon', ico, '--version-file', details]
+    else:
+        windows = []
     args = [os.path.join(HERE, 'app.py'), '--name', NAME, '--windowed', '--onedir', '--noconfirm', '--clean', '--distpath', OUT,
-            '--workpath', WORK, '--specpath', WORK, '--icon', ico, '--version-file', details, '--paths', HERE,
+            '--workpath', WORK, '--specpath', WORK, *windows, '--paths', HERE,
             '--add-data', f'{os.path.join(HERE, "ui")}{os.pathsep}ui',
             '--add-data', f'{os.path.join(HERE, "compat.json")}{os.pathsep}.',
             '--add-data', f'{os.path.join(HERE, "faq.json")}{os.pathsep}.',
             '--add-data', f'{os.path.join(HERE, "icon.png")}{os.pathsep}.',
-            '--add-data', f'{os.path.join(HERE, "bin", "makerom.exe")}{os.pathsep}bin',
+            '--add-data', f'{os.path.join(HERE, "bin", "makerom" + EXE)}{os.pathsep}bin',
             '--collect-submodules', 'pyctr', '--hidden-import', 'gui', '--hidden-import', 'covers', '--hidden-import', 'cia_to_decrypted_3ds']
     for m in SCRIPT_MODULES:
         args += ['--hidden-import', m]
@@ -219,8 +256,8 @@ def main():
     PyInstaller.__main__.run(args)
     shutil.rmtree(WORK, ignore_errors=True)
     freed = prune(os.path.join(OUT, NAME, '_internal', 'PySide6'))
-    engine = bundle_engine(os.path.join(OUT, NAME, 'engine'))
-    print(f'{NAME}: {os.path.join(OUT, NAME, NAME + ".exe")} ({freed >> 20} MB of unused Qt left out, engine {engine >> 20} MB)')
+    engine = bundle_engine(os.path.join(OUT, NAME, 'engine'), learned)
+    print(f'{NAME}: {os.path.join(OUT, NAME, NAME + EXE)} ({freed >> 20} MB of unused Qt left out, engine {engine >> 20} MB)')
     app = os.path.join(OUT, NAME)
     with open(os.path.join(HERE, 'app_readme.txt'), encoding='utf-8') as f:
         readme = f.read().replace('{version}', gui.VERSION)
@@ -241,6 +278,11 @@ def main():
     files = sum(len(fs) for _, _, fs in os.walk(app)) + 1  # and files.txt, which app.py checks by that a tester unzipped the whole app
     with open(os.path.join(app, '_internal', 'files.txt'), 'w') as f:
         f.write(str(files))
+    if not WIN:  # Linux: one AppImage of the folder, in place of the zip the Windows app's updater takes
+        import appimage
+        image = appimage.pack(app, OUT, gui.VERSION)
+        print(f'AppImage: {image} ({os.path.getsize(image) >> 20} MB)')
+        return
     for old in glob.glob(os.path.join(OUT, '*.zip')):  # one zip, this build's
         os.remove(old)
     # a release's zip is named after its tag, which is how the updater knows the build (updater.NAMED), with no spaces for GitHub to change

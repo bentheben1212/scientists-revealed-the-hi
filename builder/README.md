@@ -63,8 +63,12 @@ Mods made for Luma3DS on a 3DS work as they come: a `.zip` or a folder with `lum
 
 ## What it needs on the PC
 
-Windows 10 or 11 for now (Linux is planned):
-- **The standalone app needs nothing else.**
+Windows 10 or 11, or Linux (x86-64, glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 and later):
+- **The standalone app needs nothing else.** On Linux it comes as one AppImage file (`3Dii_U_Builder-<version>-x86_64.AppImage`):
+  make it executable (`chmod +x`) and run it. It holds the same app and engine as the Windows folder.
+  - It builds in `~/.local/share/3Dii U Builder` and keeps its settings in `~/.config/3Dii U Builder`. SD cards are the drives
+    mounted under `/media/<you>` or `/run/media/<you>`.
+  - It doesn't update itself: a newer version is a new AppImage. The PC trial (`build3ds.py trial`) is Windows only for now.
   - It carries its own Python, Qt, pyctr and makerom.
   - Its `engine` folder holds the rest: the recompiler, the runtime's sources, devkitPro's PowerPC toolchain with wut, the CafeGLSL shader compiler, and a ready-built shader generator.
   - It builds in `%LOCALAPPDATA%\3Dii U Builder`, which keeps the compiled runtime for the next game.

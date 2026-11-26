@@ -233,8 +233,8 @@ def main():
     for s in (sys.stdout, sys.stderr):  # run from a console, whose code page may lack a character of a game's name: shown escaped, not fatal
         if s:
             s.reconfigure(errors='backslashreplace')
-    if sys.platform != 'win32':
-        fail('Building on Linux isn\'t ready yet: this version builds on Windows.')
+    if sys.platform not in ('win32', 'linux'):
+        fail('This version builds on Windows and Linux.')
     if not (a.card or a.out):
         fail('Choose an SD card or a folder for the WUP.')
     # a measuring build for Cemu is never packed (THREEDII_MEASURE, build3ds.py), so it needs no common key
@@ -356,7 +356,7 @@ def main():
         if made or left:
             print(f'vertex records from earlier runs: {made}, and {left} whose program this dump hasn\'t', flush=True)
     b3.prepare_logs = with_vertex_programs
-    if not os.path.exists(b3.BIN + 'gcc.exe'):
+    if not os.path.exists(b3.BIN + 'gcc' + b3.EXE):
         fail('The build tools aren\'t installed: see builder/README.md.')
     g = b3.Game(info['slug'], game_dir)  # the recipe every game gets, read from this game's own code (build3ds.py)
     if a.cold:

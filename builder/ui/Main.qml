@@ -1003,6 +1003,7 @@ ApplicationWindow {
                         readonly property bool offered: ["available", "downloading", "unpacking", "ready", "restarting", "failed"].indexOf(st) >= 0
                         label: app.releaseTag ? "Release " + app.version : "A test build"
                         sub: st === "checking" ? "Checking..." : st === "none" ? "Up to date."  // also what a check that couldn't reach GitHub ends in
+                            : st === "manual" ? "New versions come as a new AppImage, from the releases page."  // the Linux app (gui.SELF_UPDATE)
                             : st === "downloading" || st === "unpacking" ? "The update is downloading."
                             : st === "ready" || st === "restarting" ? "The update is ready."
                             : offered ? "An update is out." : ""

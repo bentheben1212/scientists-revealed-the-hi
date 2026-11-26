@@ -217,11 +217,12 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write('1')
     raises(up.unpack, zipped(unlabelled, 'builder-1.0-beta-2026-11-21'), out, says='labelled as another version')
     assert sorted(os.listdir(out)) == [tag], os.listdir(out)
-    # the same version again, while a window of it runs: refused, and the running one stays whole
+    # the same version again, while a window of it runs: refused, and the running one stays whole (Windows: elsewhere an open file can go)
     held = open(os.path.join(app, '_internal', 'lib.dll'))
     try:
-        raises(up.unpack, zipped(new, tag), out, says='in use')
-        assert sorted(os.listdir(out)) == [tag] and open(os.path.join(app, up.EXE)).read() == 'new', os.listdir(out)
+        if os.name == 'nt':
+            raises(up.unpack, zipped(new, tag), out, says='in use')
+            assert sorted(os.listdir(out)) == [tag] and open(os.path.join(app, up.EXE)).read() == 'new', os.listdir(out)
     finally:
         held.close()
     assert up.unpack(zipped(new, tag), out) == app and sorted(os.listdir(out)) == [tag], 'once closed, it is replaced'
@@ -306,7 +307,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert up.current(OLD) is None, garbage
     put()
     os.chmod(launch, stat.S_IREAD)
-    assert up.current(OLD) is None, 'never handed over without being recorded'
+    if os.name == 'nt' or os.geteuid():  # root writes to a read-only file all the same
+        assert up.current(OLD) is None, 'never handed over without being recorded'
     os.chmod(launch, stat.S_IWRITE)
     assert record()['state'] == 'new'
     print('current ok')
@@ -374,6 +376,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert tidied.wait(5)
     up.tidy = real_tidy
     print('started ok')
+    if os.name != 'nt':  # what follows is the hand-over between unpacked versions, which only the Windows app does (gui.SELF_UPDATE)
+        print('updater: ok (hand-over is Windows only)')
+        sys.exit(0)
 
     # hold_version: a running downloaded version keeps its folder from being cleared
     lock = os.path.join(os.path.dirname(v), f'in-use-{os.getpid()}.lock')

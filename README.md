@@ -32,7 +32,7 @@ learned from Maschell's [NUSPacker](https://github.com/Maschell/NUSPacker), but 
 there are no paid builds, no paid beta tiers and no paywalled features. You may use, study, share and change it under the
 EUPL-1.2. If you distribute a changed version, you must offer its source under the same licence.
 
-**Status: beta, Windows only.** [`builder/compat.json`](builder/compat.json) lists the games that have been played on a
+**Status: beta, Windows, plus a Linux AppImage that hasn't been tried on a console yet.** [`builder/compat.json`](builder/compat.json) lists the games that have been played on a
 real Wii U. Any other game builds as "untested": it may not start, or it may stop partway.
 
 ## What you need to supply

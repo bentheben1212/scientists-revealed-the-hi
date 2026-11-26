@@ -34,6 +34,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, 'frozen', False)
 WIN = sys.platform == 'win32'
 NO_WINDOW = 0x08000000 if WIN else 0  # the build's compilers would each open a console window otherwise
+# The app updates itself from its releases' Windows zips (updater.py). The Linux AppImage is replaced as a whole file, by hand.
+SELF_UPDATE = WIN
 DUMPS = '3DS games (*.3ds *.cci *.cia *.cxi *.app);;All files (*.*)'
 DUMP_EXTS = ('.3ds', '.cci', '.cia', '.cxi', '.app')
 STAGE_OF = {n: i for i, (n, _) in enumerate(pipeline.STAGES)}
@@ -1029,7 +1031,7 @@ class App(QObject):
         except Exception:  # started() must run whatever happens to the connection
             pass
         threading.Thread(target=updater.started, daemon=True).start()  # it waits on the launch record's lock
-        if FROZEN and updater.tag_key(self._s['releaseTag']):  # a development build checks only when asked
+        if SELF_UPDATE and FROZEN and updater.tag_key(self._s['releaseTag']):  # a development build checks only when asked
             self.auto_check.start()
 
     def set_aside(self, failed):
@@ -1049,6 +1051,10 @@ class App(QObject):
             if asked:  # the automatic check is under way: an asked one follows it, so its answer is shown
                 self.ask_again = True
                 self.set(updateState='checking', updateMessage='')
+            return
+        if not SELF_UPDATE:
+            if asked:
+                self.set(updateState='manual', updateMessage='')
             return
         if asked:
             self.set(updateState='checking', updateMessage='')
