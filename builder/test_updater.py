@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def put(**fields):
         if os.path.exists(launch):
-            os.chmod(launch, stat.S_IWRITE)
+            os.chmod(launch, stat.S_IREAD | stat.S_IWRITE)  # readable too: on Linux S_IWRITE alone is write-only
         with open(launch, 'w') as f:
             json.dump({'format': 1, 'tag': NEW, 'exe': os.path.join(NEW, TOP, up.EXE), 'state': 'new', 'since': time.time(), **fields}, f)
 
@@ -307,9 +307,9 @@ with tempfile.TemporaryDirectory() as tmp:
         assert up.current(OLD) is None, garbage
     put()
     os.chmod(launch, stat.S_IREAD)
-    if os.name == 'nt' or os.geteuid():  # root writes to a read-only file all the same
+    if os.name == 'nt':  # elsewhere a read-only file is still replaced, as its folder allows (and hand-over is Windows only)
         assert up.current(OLD) is None, 'never handed over without being recorded'
-    os.chmod(launch, stat.S_IWRITE)
+    os.chmod(launch, stat.S_IREAD | stat.S_IWRITE)  # readable too: on Linux S_IWRITE alone is write-only
     assert record()['state'] == 'new'
     print('current ok')
 

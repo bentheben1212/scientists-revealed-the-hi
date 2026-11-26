@@ -28,6 +28,7 @@ import gui  # noqa: E402
 base = tempfile.mkdtemp()
 settings = os.path.join(base, 'settings.json')
 gui.settings_file = lambda: settings  # the user's settings are never read or written, on any platform
+gui.SELF_UPDATE = True  # the update flow is checked on every platform, though only the Windows app updates itself
 gui.updater.home = lambda: os.path.join(base, 'app')  # nor the downloaded versions' folder
 os.makedirs(os.path.join(base, 'keys'))
 json.dump({'keys': os.path.join(base, 'keys')}, open(settings, 'w'))  # an empty key folder: the user's keys are never looked at

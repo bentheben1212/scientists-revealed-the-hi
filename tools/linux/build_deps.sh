@@ -96,4 +96,7 @@ fi
 grep -q 'OSThreadEntryPointFn)(int argc, void \*argv)' "$DKP/wut/include/coreinit/thread.h" \
     || { echo "wut in $DKP is older than 1.9.2, which the port needs (tools/setup.py: wut_current)" >&2; exit 1; }
 
-echo "ready: devkitPPC $("$DKP/devkitPPC/bin/powerpc-eabi-gcc" -dumpversion), CafeGLSL $OUT/glslcompiler, makerom $ROOT/builder/bin/makerom"
+# devkitPro's Linux programs need glibc 2.36 or later: on an older system they're there but can't start
+DKP_GCC="$("$DKP/devkitPPC/bin/powerpc-eabi-gcc" -dumpversion)" \
+    || { echo "devkitPPC in $DKP doesn't run here (devkitPro's builds need glibc 2.36 or later; this has $(ldd --version | head -1))" >&2; exit 1; }
+echo "ready: devkitPPC $DKP_GCC, CafeGLSL $OUT/glslcompiler, makerom $ROOT/builder/bin/makerom"
