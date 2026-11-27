@@ -495,14 +495,24 @@ def build_code(g, args):
     link_game(g, rt, code, getattr(args, 'link_flags', None))
 
 
+def work_relative(p):
+    """p as a path from WORK, where the link runs: no spaces for the response files and the specs file's -T. The standalone builder can have
+    its work folder on another drive than its tools: then there's no relative path. On Linux it is worked out from the real folders, as the
+    system follows each '..' through them: from a home folder that is a link (Fedora Atomic and Bazzite's /home is /var/home), a path counted
+    from the names alone climbed one folder short of the AppImage's engine, and the link found no libavcodec.a.
+    Not on Windows, where the app builds through a junction to keep its paths short (app.short_path), which realpath would undo."""
+    try:
+        if WIN:
+            return os.path.relpath(p, WORK).replace('\\', '/')
+        return os.path.relpath(os.path.realpath(p), os.path.realpath(WORK))
+    except ValueError:
+        return p.replace('\\', '/')
+
+
 def link_game(g, rt, code, link_flags=None):
     os.makedirs(WORK + '/link', exist_ok=True)
     os.makedirs(g.out, exist_ok=True)
-    def rel(p):  # the standalone builder can have its work folder on another drive than its tools: then there's no relative path
-        try:
-            return os.path.relpath(p, WORK).replace('\\', '/')
-        except ValueError:
-            return p.replace('\\', '/')
+    rel = work_relative
     # the decoder behind the DSP's AAC pipe, in every game: a game that streams AAC is silent without it, and one that doesn't only pays its size
     a = ROOT + '/toolchain/aac_ppc'
     o = f'{WORK}/link/aac_ffmpeg.o'
@@ -542,7 +552,7 @@ def link_game(g, rt, code, link_flags=None):
     out = g.rpx
     with open(g.nm, 'wb') as f:
         run([BIN + 'nm' + EXE, '-n', elf], cwd=WORK, stdout=f)
-    r = run(['elf2rpl' + EXE, elf, os.path.relpath(out, WORK).replace('\\', '/')], cwd=WORK, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    r = run(['elf2rpl' + EXE, elf, work_relative(out)], cwd=WORK, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
     if r.returncode:
         sys.exit('elf2rpl failed:\n' + r.stdout[-1000:])
     size = run([BIN + 'size' + EXE, elf], cwd=WORK, capture_output=True, text=True).stdout.splitlines()[-1][:70]

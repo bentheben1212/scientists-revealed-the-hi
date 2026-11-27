@@ -6,6 +6,7 @@
 
 1. the shader generator and CafeGLSL: the shaders every game gets, made from no logs, compiled and held to the GPU's rules (build3ds.py)
 2. devkitPPC, wut and elf2rpl: a Wii U program compiled, linked and made an RPX
+3. the paths the link gives the linker, from a work folder reached through a link (Fedora Atomic and Bazzite's /home is /var/home)
 .github/workflows/appimage.yml runs it on each AppImage it builds."""
 import os
 import subprocess
@@ -51,4 +52,15 @@ if head[:4] != b'\x7fELF' or head[7] != 0xCA:  # an RPX is an ELF with the Cafe 
     sys.exit(f'{rpx} is not an RPX')
 print(f'devkitPPC {subprocess.run([b3.BIN + "gcc" + b3.EXE, "-dumpversion"], capture_output=True, text=True).stdout.strip()}: '
       f'hello.rpx, {os.path.getsize(rpx)} bytes')
+# 3. the link's paths, from a work folder under a symlinked home, to the engine's own libraries (build3ds.work_relative)
+real, linked = tmp + '/var/home/me/work', tmp + '/home'
+os.makedirs(real, exist_ok=True)
+if not os.path.islink(linked):
+    os.symlink('var/home', linked)
+b3.WORK = linked + '/me/work'
+lib = root + '/toolchain/aac_ppc/lib/libavcodec.a'
+os.chdir(b3.WORK)
+if not os.path.isfile(b3.work_relative(lib)):
+    sys.exit(f'from {b3.WORK}, {b3.work_relative(lib)} does not reach {lib}')
+print('link paths from a symlinked home: ok')
 print('smoke test: ok')
